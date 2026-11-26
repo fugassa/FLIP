@@ -862,7 +862,7 @@ internal sealed class GazeOrbWindow : Window
                 // 2. Se Esplora File è in primo piano, leggi PRIMA la selezione di quell'HWND specifico.
                 if (fgIsExplorer)
                 {
-                    var activeExplorerFiles = ReadExplorerSelectionForHwnd(shellWindows, fgRoot, allowFolders);
+                    var activeExplorerFiles = ReadExplorerSelectionForHwnd(shellWindows, fgRoot, allowFolders, visibleTabOnly: foregroundOnly);
                     if (activeExplorerFiles.Length > 0) return activeExplorerFiles;
                 }
 
@@ -941,7 +941,8 @@ internal sealed class GazeOrbWindow : Window
         }
     }
 
-    private static string[] ReadExplorerSelectionForHwnd(IShellWindows shellWindows, nint targetHwnd, bool allowFolders = false)
+    private static string[] ReadExplorerSelectionForHwnd(IShellWindows shellWindows, nint targetHwnd, bool allowFolders = false,
+        bool visibleTabOnly = false)
     {
         var matchingTabs = new List<object>();
         try
@@ -980,6 +981,14 @@ internal sealed class GazeOrbWindow : Window
                     nint viewHwnd = TryGetShellViewHwnd(tab);
                     return viewHwnd != 0 && Native.IsWindowVisible(viewHwnd);
                 });
+            }
+
+            // Pressione prolungata: conta solo la scheda che l'utente sta guardando. Le altre schede possono avere
+            // selezioni vecchie (es. Installa-FLIP.cmd in un'altra cartella) che non devono mai aprire la ruota.
+            if (visibleTabOnly)
+            {
+                object? onlyTab = matchingTabs.Count == 1 ? matchingTabs[0] : visibleTab;
+                return onlyTab != null ? ExtractSelectedFilesFromShellWindow(onlyTab, allowFolders) : [];
             }
 
             if (visibleTab != null)

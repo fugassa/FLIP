@@ -290,7 +290,7 @@ internal sealed class Host : Window, IDisposable
     int holdDurationMs = 3000;
     bool holdRingShown;
     Wheel? holdOpenedWheel;
-    Task<bool?>? holdTargetCheck;
+    Task<(bool? IsItem, string? Name)>? holdTargetCheck;
     CancellationTokenSource? engineInstall;
     long dragOpenedTick;
     long dragReleasedTick;
@@ -405,8 +405,10 @@ internal sealed class Host : Window, IDisposable
             {
                 // Niente anello su scrollbar, barra del titolo o aree vuote: la pressione deve essere su un file
                 // (se UI Automation non ha risposto si decide con la sola selezione) e serve una selezione in primo piano.
-                if (!HoldIsOnShellItem() ||
-                    GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true).Length == 0)
+                var heldSelection = HoldIsOnShellItem()
+                    ? GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true)
+                    : [];
+                if (heldSelection.Length == 0 || !ShellHitTest.SelectionContains(heldSelection, HoldItemName()))
                 {
                     CancelHoldToOpen("not-on-selected-item");
                     return;
@@ -1563,7 +1565,7 @@ internal sealed class Host : Window, IDisposable
         holdStartedTick = Environment.TickCount64;
         holdGate.MouseDown(x, y, holdStartedTick);
         // In background: la pressione è su un file? (UI Automation può impiegare qualche millisecondo)
-        holdTargetCheck = Task.Run(() => ShellHitTest.IsItemAt(x, y));
+        holdTargetCheck = Task.Run(() => ShellHitTest.ItemAt(x, y));
         holdRingShown = false;
         holdTimer.Stop();
         holdTimer.Start();
@@ -1581,18 +1583,27 @@ internal sealed class Host : Window, IDisposable
     }
 
     /// <summary>False solo se UI Automation ha risposto che sotto il cursore non c'è un file.</summary>
-    bool HoldIsOnShellItem() => holdTargetCheck is not { IsCompletedSuccessfully: true, Result: false };
+    bool HoldIsOnShellItem() => holdTargetCheck is not { IsCompletedSuccessfully: true, Result.IsItem: false };
+
+    /// <summary>Nome del file sotto il cursore secondo UI Automation, se ha già risposto.</summary>
+    string? HoldItemName() => holdTargetCheck is { IsCompletedSuccessfully: true } check ? check.Result.Name : null;
 
     void ActivateHoldToOpen()
     {
         if (!HoldToOpenEligible() || !HoldIsOnShellItem()) return;
         var files = GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true);
-        if (files.Length == 0) return;
+        // La ruota si apre solo sul file tenuto premuto: se la selezione letta non lo contiene, è quella sbagliata.
+        if (files.Length == 0 || !ShellHitTest.SelectionContains(files, HoldItemName()))
+        {
+            Evidence.Log("hold.selection-mismatch", new { count = files.Length });
+            return;
+        }
         Evidence.Log("hold.activate", new { count = files.Length, elapsedMs = Environment.TickCount64 - holdStartedTick });
         Open(files, dragging: false, allowFolders: true);
         // La ruota si apre sotto il cursore mentre il pulsante è ancora premuto:
         // quel rilascio non deve scegliere uno spicchio, comunque arrivi tardi.
         wheel?.IgnoreReleaseUntilNextPress();
+        if (wheel != null) wheel.OpenedByHold = true;
         holdOpenedWheel = wheel;
     }
 
@@ -1681,7 +1692,8 @@ internal sealed class Host : Window, IDisposable
                 const ushort mouseWheel = 0x0400;
                 // In drag mode la ruota non riceve gli eventi WPF (mouse catturato da Esplora File):
                 // il delta arriva qui. Nelle ruote non-drag lo gestisce direttamente Wheel.PreviewMouseWheel.
-                if ((flags & mouseWheel) != 0 && Native.IsDragButtonHeld && wheel is { IsDragMode: true })
+                if ((flags & mouseWheel) != 0 &&
+                    ((Native.IsDragButtonHeld && wheel is { IsDragMode: true }) || wheel is { OpenedByHold: true }))
                     wheel?.HandleDragScroll(Marshal.ReadInt16(data, 6));
                 bool swapped = Native.ButtonsSwapped;
                 Native.GetCursorPos(out var cursor);

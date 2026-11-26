@@ -100,7 +100,10 @@ internal static class ShellHitTest
     /// True se in (x, y), coordinate fisiche dello schermo, c'è un elemento della vista file (ListItem/DataItem)
     /// o un suo figlio. Null se UI Automation non risponde: chi chiama non deve bloccare il gesto.
     /// </summary>
-    internal static bool? IsItemAt(int x, int y)
+    internal static bool? IsItemAt(int x, int y) => ItemAt(x, y).IsItem;
+
+    /// <summary>Come <see cref="IsItemAt"/>, con il nome mostrato dell'elemento (nome del file, a volte senza estensione).</summary>
+    internal static (bool? IsItem, string? Name) ItemAt(int x, int y)
     {
         try
         {
@@ -109,21 +112,37 @@ internal static class ShellHitTest
             {
                 var type = element.Current.ControlType;
                 if (type == System.Windows.Automation.ControlType.ListItem || type == System.Windows.Automation.ControlType.DataItem)
-                    return true;
+                    return (true, element.Current.Name);
                 if (type == System.Windows.Automation.ControlType.ScrollBar || type == System.Windows.Automation.ControlType.Thumb ||
                     type == System.Windows.Automation.ControlType.List || type == System.Windows.Automation.ControlType.Tree ||
                     type == System.Windows.Automation.ControlType.TitleBar || type == System.Windows.Automation.ControlType.ToolBar ||
                     type == System.Windows.Automation.ControlType.Header || type == System.Windows.Automation.ControlType.Pane)
-                    return false;
+                    return (false, null);
                 element = System.Windows.Automation.TreeWalker.ControlViewWalker.GetParent(element);
             }
-            return false;
+            return (false, null);
         }
         catch (Exception ex) when (ex is System.Windows.Automation.ElementNotAvailableException or InvalidOperationException
                                        or System.Runtime.InteropServices.COMException or ArgumentException)
         {
-            return null;
+            return (null, null);
         }
+    }
+
+    /// <summary>
+    /// True se il nome mostrato da Esplora File corrisponde a uno dei file letti dalla selezione
+    /// (con o senza estensione, che Esplora File può nascondere). Nome sconosciuto: nessun vincolo.
+    /// </summary>
+    internal static bool SelectionContains(IReadOnlyList<string> files, string? shownName)
+    {
+        if (string.IsNullOrWhiteSpace(shownName)) return true;
+        string name = shownName.Trim();
+        return files.Any(path =>
+        {
+            string file = System.IO.Path.GetFileName(System.IO.Path.TrimEndingDirectorySeparator(path));
+            return file.Equals(name, StringComparison.OrdinalIgnoreCase) ||
+                   System.IO.Path.GetFileNameWithoutExtension(file).Equals(name, StringComparison.OrdinalIgnoreCase);
+        });
     }
 }
 

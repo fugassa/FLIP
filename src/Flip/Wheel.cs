@@ -471,7 +471,7 @@ internal sealed class Wheel : Window
         // arriva dall'input raw di Program.cs, che continua a gestirlo durante il trascinamento.
         PreviewMouseWheel += (_, e) =>
         {
-            if (!IsDragMode)
+            if (!IsDragMode && !OpenedByHold)
                 HandleDragScroll((short)Math.Clamp(e.Delta, short.MinValue, short.MaxValue));
             e.Handled = true;
         };
@@ -479,6 +479,11 @@ internal sealed class Wheel : Window
         PreviewKeyDown += (_, e) =>
         {
             if (e.Key == Key.Escape) Dismiss("escape-focused");
+            else if (OpenedByHold && e.Key == Key.Tab && !converting && !flipping)
+            {
+                RequestFlipFace();
+                e.Handled = true;
+            }
             else if (!converting && !flipping && (e.Key is Key.Right or Key.Down || (!dropping && e.Key == Key.Tab && (Keyboard.Modifiers & ModifierKeys.Shift) == 0)))
             {
                 MoveSelection(1);
@@ -627,6 +632,12 @@ internal sealed class Wheel : Window
     /// dopo la pressione prolungata. Solo in quel caso l'hook gestisce e consuma i tasti della ruota.
     /// </summary>
     internal bool AcceptsHookKeyCommand(WheelCommand command) => !dropping && !keyboardFocused && CanUseCommand(command);
+
+    /// <summary>
+    /// Ruota aperta con la pressione prolungata: Esplora File tiene il mouse finché il pulsante è premuto, quindi la
+    /// rotellina arriva dall'input raw dell'host (come nel drag) e Tab gira la ruota invece di spostare la selezione.
+    /// </summary>
+    internal bool OpenedByHold { get; set; }
     volatile bool keyboardFocused;
 
     void ExecuteCommand(WheelCommand command)

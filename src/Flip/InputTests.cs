@@ -101,6 +101,13 @@ internal static class InputTests
         checks["hold_tolerates_small_jitter"] = holdGate.IsDue(53_000);
         holdGate.Cancel();
         checks["hold_cancelled_explicitly"] = !holdGate.IsDue(99_000);
+        // La ruota si apre solo se la selezione letta contiene il file tenuto premuto (anche con estensione nascosta).
+        string[] heldFiles = [@"C:\Video\clip.mp4", @"C:\Video\Cartella"];
+        checks["hold_selection_must_contain_pressed_item"] =
+            ShellHitTest.SelectionContains(heldFiles, "clip.mp4") && ShellHitTest.SelectionContains(heldFiles, "clip") &&
+            ShellHitTest.SelectionContains(heldFiles, "Cartella") &&
+            !ShellHitTest.SelectionContains([@"C:\Downloads\Installa-FLIP.cmd"], "clip.mp4") &&
+            ShellHitTest.SelectionContains(heldFiles, null);
 
         checks["universal_default_is_down_arrow"] = WheelShortcut.Parse(WheelShortcut.Default).VirtualKey == 0x28;
         foreach (string id in new[] { "DOWN", "UP", "LEFT", "RIGHT", "SPACE", "OEM102", "F8", "F9", "A", "7", "VK:BF" })
