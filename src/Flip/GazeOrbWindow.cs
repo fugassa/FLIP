@@ -818,7 +818,8 @@ internal sealed class GazeOrbWindow : Window
     /// Legge i file attualmente selezionati nella finestra in primo piano (Desktop o Esplora File)
     /// o in fallback dalla lista FileDrop copiata di recente negli Appunti.
     /// </summary>
-    internal static string[] CaptureSelectedFiles(bool allowClipboardFallback = true, bool allowFolders = false, bool foregroundOnly = false)
+    internal static string[] CaptureSelectedFiles(bool allowClipboardFallback = true, bool allowFolders = false, bool foregroundOnly = false,
+        string? heldItemName = null)
     {
         TrackForegroundShellAndClipboard();
 
@@ -862,7 +863,8 @@ internal sealed class GazeOrbWindow : Window
                 // 2. Se Esplora File è in primo piano, leggi PRIMA la selezione di quell'HWND specifico.
                 if (fgIsExplorer)
                 {
-                    var activeExplorerFiles = ReadExplorerSelectionForHwnd(shellWindows, fgRoot, allowFolders, visibleTabOnly: foregroundOnly);
+                    var activeExplorerFiles = ReadExplorerSelectionForHwnd(shellWindows, fgRoot, allowFolders, visibleTabOnly: foregroundOnly,
+                        heldItemName: heldItemName);
                     if (activeExplorerFiles.Length > 0) return activeExplorerFiles;
                 }
 
@@ -942,7 +944,7 @@ internal sealed class GazeOrbWindow : Window
     }
 
     private static string[] ReadExplorerSelectionForHwnd(IShellWindows shellWindows, nint targetHwnd, bool allowFolders = false,
-        bool visibleTabOnly = false)
+        bool visibleTabOnly = false, string? heldItemName = null)
     {
         var matchingTabs = new List<object>();
         try
@@ -987,8 +989,22 @@ internal sealed class GazeOrbWindow : Window
             // selezioni vecchie (es. Installa-FLIP.cmd in un'altra cartella) che non devono mai aprire la ruota.
             if (visibleTabOnly)
             {
-                object? onlyTab = matchingTabs.Count == 1 ? matchingTabs[0] : visibleTab;
-                return onlyTab != null ? ExtractSelectedFilesFromShellWindow(onlyTab, allowFolders) : [];
+                if (matchingTabs.Count == 1)
+                    return ExtractSelectedFilesFromShellWindow(matchingTabs[0], allowFolders);
+                // Più schede: vale quella la cui selezione contiene il file tenuto premuto (nome da UI Automation).
+                // Su Windows 11 la scheda "visibile" non sempre si riconosce, il file sotto il cursore sì.
+                if (!string.IsNullOrWhiteSpace(heldItemName))
+                {
+                    foreach (object tab in matchingTabs)
+                    {
+                        var files = ExtractSelectedFilesFromShellWindow(tab, allowFolders);
+                        if (files.Length > 0 && ShellHitTest.SelectionContains(files, heldItemName)) return files;
+                    }
+                    Evidence.Log("hold.tabs.no-match", new { tabs = matchingTabs.Count });
+                    return [];
+                }
+                Evidence.Log("hold.tabs.name-unknown", new { tabs = matchingTabs.Count, visible = visibleTab != null });
+                return visibleTab != null ? ExtractSelectedFilesFromShellWindow(visibleTab, allowFolders) : [];
             }
 
             if (visibleTab != null)

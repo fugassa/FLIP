@@ -405,11 +405,14 @@ internal sealed class Host : Window, IDisposable
             {
                 // Niente anello su scrollbar, barra del titolo o aree vuote: la pressione deve essere su un file
                 // (se UI Automation non ha risposto si decide con la sola selezione) e serve una selezione in primo piano.
-                var heldSelection = HoldIsOnShellItem()
-                    ? GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true)
+                string? heldName = HoldItemName();
+                bool onItem = HoldIsOnShellItem();
+                var heldSelection = onItem
+                    ? GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true, heldItemName: heldName)
                     : [];
-                if (heldSelection.Length == 0 || !ShellHitTest.SelectionContains(heldSelection, HoldItemName()))
+                if (heldSelection.Length == 0 || !ShellHitTest.SelectionContains(heldSelection, heldName))
                 {
+                    Evidence.Log("hold.ring.skip", new { onItem, named = heldName != null, selected = heldSelection.Length });
                     CancelHoldToOpen("not-on-selected-item");
                     return;
                 }
@@ -1586,14 +1589,22 @@ internal sealed class Host : Window, IDisposable
     bool HoldIsOnShellItem() => holdTargetCheck is not { IsCompletedSuccessfully: true, Result.IsItem: false };
 
     /// <summary>Nome del file sotto il cursore secondo UI Automation, se ha già risposto.</summary>
-    string? HoldItemName() => holdTargetCheck is { IsCompletedSuccessfully: true } check ? check.Result.Name : null;
+    string? HoldItemName()
+    {
+        if (holdTargetCheck is not { } check) return null;
+        // UI Automation risponde in pochi millisecondi: se non ha ancora finito, la aspettiamo un attimo.
+        try { if (!check.IsCompleted) check.Wait(200); }
+        catch (AggregateException) { return null; }
+        return check.IsCompletedSuccessfully ? check.Result.Name : null;
+    }
 
     void ActivateHoldToOpen()
     {
         if (!HoldToOpenEligible() || !HoldIsOnShellItem()) return;
-        var files = GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true);
+        string? heldName = HoldItemName();
+        var files = GazeOrbWindow.CaptureSelectedFiles(allowClipboardFallback: false, allowFolders: true, foregroundOnly: true, heldItemName: heldName);
         // La ruota si apre solo sul file tenuto premuto: se la selezione letta non lo contiene, è quella sbagliata.
-        if (files.Length == 0 || !ShellHitTest.SelectionContains(files, HoldItemName()))
+        if (files.Length == 0 || !ShellHitTest.SelectionContains(files, heldName))
         {
             Evidence.Log("hold.selection-mismatch", new { count = files.Length });
             return;
