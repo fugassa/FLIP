@@ -47,5 +47,5 @@ The Windows app still builds on a Mac with `-p:EnableWindowsTargeting=true`, whi
 
 ## Not done yet
 
-- The Mac app itself: the wheel while dragging from the Finder (this needs Accessibility permission), the menu bar item, Finder Quick Actions, QuickLook previews and the settings window.
+- The Mac app itself (started in `mac/Sources/FlipApp`, not compiled yet: the Command Line Tools on the development Mac need reinstalling): the wheel while dragging from the Finder (this needs Accessibility permission), the menu bar item, Finder Quick Actions, QuickLook previews and the settings window.
 - Packaging: a self-contained `.app`, signing and notarization.
