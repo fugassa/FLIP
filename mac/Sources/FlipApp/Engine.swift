@@ -3,12 +3,16 @@ import Foundation
 /// Formato di uscita proposto dal motore per i file scelti.
 struct TargetFormat: Codable, Hashable, Identifiable {
     let extensionName: String
+    /// Etichetta corta della ruota di Windows (es. "PDF/A").
+    let label: String?
     let name: String
     let category: String
     var id: String { extensionName }
 
+    var shortLabel: String { label.flatMap { $0.isEmpty ? nil : $0 } ?? extensionName.uppercased() }
+
     enum CodingKeys: String, CodingKey {
-        case extensionName = "extension", name, category
+        case extensionName = "extension", label, name, category
     }
 }
 
@@ -76,12 +80,11 @@ enum Engine {
             process.standardOutput = output
             process.standardError = errors
 
-            var errorText = ""
-            let lock = NSLock()
+            let buffer = OutputBuffer()
             errors.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
                 guard !chunk.isEmpty, let text = String(data: chunk, encoding: .utf8) else { return }
-                lock.lock(); errorText += text; lock.unlock()
+                buffer.appendError(text)
                 // L'ultimo "NN%" del blocco è l'avanzamento corrente.
                 if let progress,
                    let match = text.split(whereSeparator: { $0 == "\r" || $0 == "\n" }).last(where: { $0.contains("%") }),
@@ -90,17 +93,17 @@ enum Engine {
                 }
             }
 
-            var collected = Data()
             output.fileHandleForReading.readabilityHandler = { handle in
                 let chunk = handle.availableData
-                if !chunk.isEmpty { lock.lock(); collected.append(chunk); lock.unlock() }
+                if !chunk.isEmpty { buffer.appendOutput(chunk) }
             }
 
             process.terminationHandler = { finished in
                 output.fileHandleForReading.readabilityHandler = nil
                 errors.fileHandleForReading.readabilityHandler = nil
                 let rest = output.fileHandleForReading.readDataToEndOfFile()
-                lock.lock(); collected.append(rest); let data = collected; let message = errorText; lock.unlock()
+                buffer.appendOutput(rest)
+                let (data, message) = buffer.snapshot()
                 // Il convert esce con 1 anche quando restituisce un JSON con l'errore del singolo file.
                 if !data.isEmpty, (try? JSONSerialization.jsonObject(with: data)) != nil {
                     continuation.resume(returning: data)
@@ -120,4 +123,15 @@ enum Engine {
             }
         }
     }
+}
+
+/// Stdout e stderr del motore, scritti da thread diversi: tutto passa da un lock.
+private final class OutputBuffer: @unchecked Sendable {
+    private let lock = NSLock()
+    private var output = Data()
+    private var errors = ""
+
+    func appendOutput(_ chunk: Data) { lock.lock(); output.append(chunk); lock.unlock() }
+    func appendError(_ text: String) { lock.lock(); errors += text; lock.unlock() }
+    func snapshot() -> (Data, String) { lock.lock(); defer { lock.unlock() }; return (output, errors) }
 }

@@ -40,8 +40,8 @@ struct AnnularSector: Shape {
 }
 
 struct WheelView: View {
+    // Niente @State: con i soli Command Line Tools la sua macro non è disponibile. Lo stato sta nel modello.
     @ObservedObject var model: WheelModel
-    @State private var opened = false
 
     var body: some View {
         ZStack {
@@ -51,17 +51,23 @@ struct WheelView: View {
                 .frame(width: WheelGeometry.outerRadius * 2 + 10, height: WheelGeometry.outerRadius * 2 + 10)
                 .shadow(color: .black.opacity(0.45), radius: 18, y: 8)
 
-            if model.phase == .choosing {
+            switch model.phase {
+            case .choosing:
                 sectors
+            case .converting, .done:
+                // I settori restano, attenuati, con il formato scelto acceso.
+                sectors.allowsHitTesting(false)
+            case .loading, .failed:
+                EmptyView()
             }
 
             center
         }
         .frame(width: WheelGeometry.size + 20, height: WheelGeometry.size + 20)
-        .scaleEffect(opened ? 1 : 0.88)
-        .opacity(opened ? 1 : 0)
+        .scaleEffect(model.opened ? 1 : 0.88)
+        .opacity(model.opened ? 1 : 0)
         .onAppear {
-            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { opened = true }
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.78)) { model.opened = true }
         }
     }
 
@@ -76,8 +82,10 @@ struct WheelView: View {
                     endAngle: middle + step / 2 - WheelGeometry.gap / 2,
                     innerRadius: WheelGeometry.innerRadius + 3,
                     outerRadius: WheelGeometry.outerRadius - 6)
-                let isHovered = model.hovered == index
                 let isMore: Bool = { if case .more = slot { return true } else { return false } }()
+                let isChosen: Bool = { if case .format(let format) = slot { return format.extensionName == model.chosen } else { return false } }()
+                let busy = model.phase != .choosing
+                let isHovered = busy ? isChosen : model.hovered == index
 
                 ZStack {
                     shape
@@ -96,6 +104,7 @@ struct WheelView: View {
                     if inside { model.hovered = index } else if model.hovered == index { model.hovered = nil }
                 }
                 .onTapGesture { model.choose(slot) }
+                .opacity(busy && !isChosen ? 0.35 : 1)
                 .scaleEffect(isHovered ? 1.025 : 1)
                 .animation(.easeOut(duration: 0.12), value: isHovered)
             }

@@ -24,3 +24,6 @@ dist/
 *.p12
 .vs/
 .idea/
+
+# App macOS costruita da mac/build-app.sh
+mac/build/

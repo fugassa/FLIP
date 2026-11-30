@@ -1,6 +1,6 @@
 # macOS port
 
-Work in progress on the `feat/macos-core` branch. The conversion engine runs on macOS. The wheel and the Finder integration are not there yet.
+Work in progress on the `feat/macos-core` branch. The conversion engine runs on macOS, and `FLIP.app` has a menu bar item, a drop window and the format wheel. Opening the wheel while dragging from the Finder is not there yet.
 
 ## Layout
 
@@ -8,7 +8,8 @@ Work in progress on the `feat/macos-core` branch. The conversion engine runs on 
 | --- | --- | --- |
 | `src/Flip.Core` | `net10.0`, `net10.0-windows` | The conversion engine: `Core`, `Routing`, `Engines` and the helpers they need. The sources stay in `src/Flip` and are only linked, so upstream changes merge without moved files. |
 | `src/Flip` | `net10.0-windows` | The Windows app, unchanged apart from referencing `Flip.Core`. |
-| `src/Flip.Mac` | `net10.0` (macOS) | `flip` command line. It goes through the same file checks, route planner and output publishing as the wheel, and prints JSON for the future Mac app. |
+| `src/Flip.Mac` | `net10.0` (macOS) | `flip` command line. It goes through the same file checks, route planner and output publishing as the wheel, and prints JSON for the Mac app. |
+| `mac/Sources/FlipApp` | Swift, macOS 13+ | The Mac app (AppKit + SwiftUI). It runs the bundled `flip` engine for every request. |
 
 WPF code inside the engine is behind `#if WINDOWS`, so the Windows build behaves as before. The generic build is marked for Windows and macOS, so the platform analyzer flags any Windows-only call left unguarded.
 
@@ -45,7 +46,22 @@ The suite creates its sample files on every run and uses its own settings folder
 
 The Windows app still builds on a Mac with `-p:EnableWindowsTargeting=true`, which is how changes are checked before CI.
 
+## The Mac app
+
+```bash
+mac/build-app.sh --open
+```
+
+The script publishes the engine as a self-contained build (no .NET needed on the user's Mac), compiles the Swift sources with `swiftc`, adds the icon from `src/Flip/Flip.ico`, signs the bundle ad hoc and writes `mac/build/FLIP.app`. It needs the .NET 10 SDK and the Xcode Command Line Tools; full Xcode is not required. SwiftUI's `@State` macro ships only with Xcode, so the app keeps view state in observable objects instead.
+
+- **Drop window:** drag files onto it, or click to pick them. It stays above other windows and remembers its position.
+- **Menu bar item:** reopens the window, picks files, quits.
+- **Dock and Finder:** files dropped on the Dock icon or opened with *Open With > FLIP* show the wheel. FLIP never becomes the default app for a file type.
+- **Wheel:** same geometry and colours as the Windows wheel, with the engine's short labels (`PDF/A`). Up to 12 sectors; more formats go to further pages with Tab, the arrow keys or the scroll wheel. Esc or a click outside closes it. While converting, the chosen sector stays lit with a progress ring; then the result shows with *Show in Finder*.
+
+`FLIP --render-preview <folder>` saves images of the wheel states, and `FLIP --self-test <format> <file>` converts through the same code as the wheel.
+
 ## Not done yet
 
-- The Mac app itself (started in `mac/Sources/FlipApp`, not compiled yet: the Command Line Tools on the development Mac need reinstalling): the wheel while dragging from the Finder (this needs Accessibility permission), the menu bar item, Finder Quick Actions, QuickLook previews and the settings window.
-- Packaging: a self-contained `.app`, signing and notarization.
+- Opening the wheel while dragging from the Finder and pressing a key (needs Accessibility permission), quick tools in the wheel, Finder Quick Actions, QuickLook previews and the settings window.
+- Distribution: Developer ID signing and notarization. The ad hoc signature only works on the Mac that built the app.

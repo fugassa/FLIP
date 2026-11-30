@@ -1,11 +1,43 @@
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Evidenziazione mentre si trascina sopra la finestra (al posto di @State, che senza Xcode non è disponibile).
+final class DropState: ObservableObject {
+    @Published var targeted = false
+}
+
 /// Finestra piccola su cui trascinare i file: il primo modo di usare FLIP su Mac, senza permessi speciali.
 struct DropZoneView: View {
     let onFiles: ([URL]) -> Void
     let onBrowse: () -> Void
-    @State private var targeted = false
+    @ObservedObject var state = DropState()
+    private var targeted: Bool { state.targeted }
+
+    var body: some View {
+        DropZoneContent(targeted: targeted)
+            .onTapGesture(perform: onBrowse)
+            .onDrop(of: [.fileURL], isTargeted: $state.targeted) { providers in
+                Task { onFiles(await Self.urls(from: providers)) }
+                return true
+            }
+    }
+
+    static func urls(from providers: [NSItemProvider]) async -> [URL] {
+        var urls: [URL] = []
+        for provider in providers {
+            if let url = await withCheckedContinuation({ (continuation: CheckedContinuation<URL?, Never>) in
+                _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
+            }) {
+                urls.append(url)
+            }
+        }
+        return urls
+    }
+}
+
+/// La grafica della finestra di rilascio, separata per poterla disegnare nelle anteprime.
+struct DropZoneContent: View {
+    let targeted: Bool
 
     var body: some View {
         VStack(spacing: 10) {
@@ -29,22 +61,5 @@ struct DropZoneView: View {
         .padding(14)
         .background(Palette.ring)
         .contentShape(Rectangle())
-        .onTapGesture(perform: onBrowse)
-        .onDrop(of: [.fileURL], isTargeted: $targeted) { providers in
-            Task { onFiles(await Self.urls(from: providers)) }
-            return true
-        }
-    }
-
-    static func urls(from providers: [NSItemProvider]) async -> [URL] {
-        var urls: [URL] = []
-        for provider in providers {
-            if let url = await withCheckedContinuation({ (continuation: CheckedContinuation<URL?, Never>) in
-                _ = provider.loadObject(ofClass: URL.self) { url, _ in continuation.resume(returning: url) }
-            }) {
-                urls.append(url)
-            }
-        }
-        return urls
     }
 }

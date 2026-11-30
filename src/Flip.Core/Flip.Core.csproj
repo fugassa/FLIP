@@ -16,6 +16,8 @@
     <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
     <!-- Un lock per piattaforma: il CI Windows ripristina con -r win-x64 in modalità bloccata, macOS con -r osx-arm64. -->
     <NuGetLockFilePath Condition="'$(RuntimeIdentifiers)' != '' and !$(RuntimeIdentifiers.Contains(';'))">packages.$(RuntimeIdentifiers).lock.json</NuGetLockFilePath>
+    <!-- dotnet publish -r passa RuntimeIdentifier invece di RuntimeIdentifiers: stesso file per piattaforma. -->
+    <NuGetLockFilePath Condition="'$(NuGetLockFilePath)' == '' and '$(RuntimeIdentifier)' != ''">packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
     <Version>1.0.2</Version>
     <Product>FLIP</Product>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>

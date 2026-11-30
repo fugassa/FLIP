@@ -99,7 +99,7 @@ internal static class Program
         var settings = SettingsStore.Current.CreateSnapshot();
         string[] extensions = files.Select(Path.GetExtension).Select(e => e ?? "").ToArray();
         var formats = RoutePlanner.GetReachableTargetFormats(extensions, settings)
-            .Select(f => new { extension = f.NormalizedExtension, name = f.DisplayName, category = f.Category.ToString() });
+            .Select(f => new { extension = f.NormalizedExtension, label = FormatRegistry.GetWheelShortLabel(f.NormalizedExtension), name = f.DisplayName, category = f.Category.ToString() });
         var tools = RoutePlanner.GetAvailableQuickTools(extensions, settings)
             .Select(t => new { id = t.Id, name = t.DisplayName });
         Console.WriteLine(JsonSerializer.Serialize(new { files, formats, tools }, Json));

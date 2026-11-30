@@ -18,7 +18,7 @@ final class WheelModel: ObservableObject {
 
         var label: String {
             switch self {
-            case .format(let format): return format.extensionName.uppercased()
+            case .format(let format): return format.shortLabel
             case .more: return "ALTRI"
             }
         }
@@ -32,6 +32,10 @@ final class WheelModel: ObservableObject {
     @Published private(set) var page = 0
     @Published private(set) var phase: Phase = .loading
     @Published var hovered: Int?
+    /// Formato scelto: resta evidenziato mentre converte e alla fine.
+    @Published private(set) var chosen: String?
+    /// La ruota si apre con un'animazione; le anteprime la mostrano già aperta.
+    @Published var opened = false
 
     var onClose: () -> Void = {}
 
@@ -44,6 +48,7 @@ final class WheelModel: ObservableObject {
         self.files = files
         self.formats = formats
         self.phase = phase
+        self.opened = true
     }
 
     var title: String {
@@ -84,16 +89,23 @@ final class WheelModel: ObservableObject {
         hovered = nil
     }
 
-    func choose(_ slot: Slot) {
+    func choose(_ slot: Slot, startConversion: Bool = true) {
         switch slot {
         case .more:
             nextPage()
         case .format(let format):
             guard phase == .choosing else { return }
-            phase = .converting(format: format.extensionName, progress: 0)
-            Task { await convert(to: format.extensionName) }
+            chosen = format.extensionName
+            phase = .converting(format: format.shortLabel, progress: 0)
+            if startConversion { Task { await convert(to: format.extensionName) } }
         }
     }
+
+    func showProgressForPreview(_ value: Double) {
+        if case .converting(let format, _) = phase { phase = .converting(format: format, progress: value) }
+    }
+
+    func showResultForPreview(_ outputs: [URL]) { phase = .done(outputs: outputs, warning: nil) }
 
     private func convert(to format: String) async {
         do {
