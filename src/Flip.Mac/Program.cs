@@ -44,6 +44,8 @@ internal static class Program
                     return await Convert(args[1], Files(args[2..]));
                 case "engines":
                     return Engines();
+                case "install" when args.Length == 2:
+                    return await Install(args[1]);
                 case "settings":
                     var current = SettingsStore.Current.CreateSnapshot();
                     Console.WriteLine(JsonSerializer.Serialize(new
@@ -64,6 +66,7 @@ internal static class Program
                           flip targets <file>...           formati in cui si possono convertire i file
                           flip convert <FORMATO> <file>... converte, ad esempio: flip convert pdf foto.heic
                           flip engines                     motori disponibili su questo Mac
+                          flip install <motore>            installa ffmpeg, pandoc, libreoffice, calibre, tesseract o whisper
                           flip settings                    impostazioni in uso
 
                           --settings-dir <cartella>        usa impostazioni separate da quelle dell'utente
@@ -71,7 +74,7 @@ internal static class Program
                     return 2;
             }
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException)
+        catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or InvalidOperationException or NotSupportedException)
         {
             Console.Error.WriteLine(ex.Message);
             return 1;
@@ -126,6 +129,17 @@ internal static class Program
         }).ToArray();
         Console.WriteLine(JsonSerializer.Serialize(report, Json));
         return report.Length > 0 && report.All(r => r.success) ? 0 : 1;
+    }
+
+    static async Task<int> Install(string engineId)
+    {
+        EngineBootstrap.EnsureInitialized();
+        using var cancel = new CancellationTokenSource();
+        Console.CancelKeyPress += (_, e) => { e.Cancel = true; cancel.Cancel(); };
+        var progress = new Progress<WhisperInstallProgress>(p => Console.Error.WriteLine($"{p.Fraction,4:P0}  {p.Status}"));
+        string path = await EngineInstaller.InstallAsync(engineId, progress, cancel.Token);
+        Console.WriteLine(JsonSerializer.Serialize(new { engine = engineId, path }, Json));
+        return 0;
     }
 
     static int Engines()

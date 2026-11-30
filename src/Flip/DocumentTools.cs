@@ -10,6 +10,8 @@ internal static class DocumentTools
 {
     static string? FindPandoc()
     {
+        if (!OperatingSystem.IsWindows()) return Flip.Engines.CliResolver.Resolve("pandoc");
+
         var local = Path.Combine(AppContext.BaseDirectory, "tools", "pandoc.exe");
         if (File.Exists(local)) return local;
 
@@ -32,7 +34,7 @@ internal static class DocumentTools
         }
         return null;
     }
-    internal static string? FindOffice() => new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
+    internal static string? FindOffice() => !OperatingSystem.IsWindows() ? Flip.Engines.CliResolver.Resolve("libreoffice") : new[] { Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86) }
         .Select(p => Path.Combine(p, "LibreOffice", "program", "soffice.com")).FirstOrDefault(File.Exists);
     internal static string? Pandoc { get; private set; } = FindPandoc();
     internal static string? Office { get; private set; } = FindOffice();

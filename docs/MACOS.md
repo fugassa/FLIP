@@ -18,6 +18,9 @@ WPF code inside the engine is behind `#if WINDOWS`, so the Windows build behaves
 - **Trash:** originals go to the macOS Trash through `NSFileManager trashItemAtURL:`, the same operation the Finder uses, so Undo can restore them.
 - **Settings:** `~/Library/Application Support/FLIP/settings.json`.
 - **PDF:** PDFium and SkiaSharp ship native macOS builds; PDF rendering, text extraction and image-to-PDF work.
+- **External engines:** looked up in Homebrew (`/opt/homebrew/bin`, `/usr/local/bin`), MacPorts (`/opt/local/bin`), `/Applications/LibreOffice.app` and `/Applications/calibre.app`, then the `PATH`. An app started from the Finder does not inherit the Terminal `PATH`, so these folders are searched explicitly. Installation goes through Homebrew (`brew install ffmpeg`, `brew install --cask libreoffice`, `brew install whisper-cpp` plus the ggml model FLIP downloads). Whisper works without FFmpeg: audio is decoded with the built-in `afconvert`.
+
+Homebrew no longer ships prebuilt packages (bottles) for macOS 14 and older. There, `brew install ffmpeg`, `tesseract` and `whisper-cpp` compile from source and take a long time. The LibreOffice and Calibre casks are unaffected.
 
 ## Build and try
 
@@ -28,12 +31,21 @@ src/Flip.Mac/bin/Release/net10.0/Flip.Mac convert pdf report.xlsx
 src/Flip.Mac/bin/Release/net10.0/Flip.Mac engines
 ```
 
-`--settings-dir <folder>` uses separate settings, which is handy for tests.
+`--settings-dir <folder>` uses separate settings, which is handy for tests. `flip install <engine>` installs an external engine through Homebrew.
+
+## Tests
+
+```bash
+dotnet test src/Flip.Mac.Tests/Flip.Mac.Tests.csproj
+```
+
+The suite creates its sample files on every run and uses its own settings folder. It covers every image format, HEIC, TIFF through ImageIO, data with accents, CSV and Excel, PDF rendering with PDFium, 3D models, output name conflicts, the Trash with Undo, settings location, engine lookup and audio decoding without FFmpeg. Tests for FFmpeg, Pandoc and LibreOffice run when those engines are installed and are skipped otherwise.
+
+`.github/workflows/macos.yml` runs the suite on a macOS runner with FFmpeg and Pandoc. The Windows workflows run only in the original repository.
 
 The Windows app still builds on a Mac with `-p:EnableWindowsTargeting=true`, which is how changes are checked before CI.
 
 ## Not done yet
 
-- External engines: FFmpeg, LibreOffice, Whisper, Tesseract and Calibre are looked up with Windows paths and `.exe` names, and they are downloaded as Windows builds. Pandoc is already found when it is on the `PATH`.
 - The Mac app itself: the wheel while dragging from the Finder (this needs Accessibility permission), the menu bar item, Finder Quick Actions, QuickLook previews and the settings window.
 - Packaging: a self-contained `.app`, signing and notarization.

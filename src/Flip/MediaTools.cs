@@ -16,6 +16,8 @@ internal static class MediaTools
 {
     static string? FindFfmpeg()
     {
+        if (!OperatingSystem.IsWindows()) return Flip.Engines.CliResolver.Resolve("ffmpeg");
+
         string localAppData = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
 
         // 1. App-relative tools folder (installed program or portable application)

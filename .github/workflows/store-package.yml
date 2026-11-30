@@ -8,6 +8,8 @@ permissions:
   contents: read
 jobs:
   package:
+    # Solo nel repository originale: nel fork per macOS girano i test Mac (macos.yml).
+    if: github.repository == 'thetinyfoundry/FLIP'
     runs-on: windows-2025
     timeout-minutes: 45
     steps:

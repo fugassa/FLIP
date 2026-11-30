@@ -40,6 +40,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Flip" />
     <InternalsVisibleTo Include="Flip.Mac" />
+    <InternalsVisibleTo Include="Flip.Mac.Tests" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />

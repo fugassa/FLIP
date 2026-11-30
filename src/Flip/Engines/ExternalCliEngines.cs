@@ -234,6 +234,11 @@ public static class CliResolver
         if (!string.IsNullOrWhiteSpace(local))
             yield return Path.Combine(local, "Microsoft", "WinGet", "Links");
 
+        // Un'app avviata dal Finder non ha il PATH del Terminale: Homebrew, MacPorts e /Applications vanno cercati qui.
+        if (OperatingSystem.IsMacOS())
+            foreach (string folder in MacEngines.SearchFolders(engineId))
+                yield return folder;
+
         string path = Environment.GetEnvironmentVariable("PATH") ?? "";
         foreach (string folder in path.Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
             yield return Environment.ExpandEnvironmentVariables(folder.Trim('"'));
@@ -1144,6 +1149,7 @@ public sealed class LocalAiEngine : IConversionEngine
     {
         string name = Path.GetFileNameWithoutExtension(executable);
         return name.Equals("whisper-cli", StringComparison.OrdinalIgnoreCase) ||
+            name.Equals("whisper-cpp", StringComparison.OrdinalIgnoreCase) ||
             name.Equals("main", StringComparison.OrdinalIgnoreCase);
     }
 
@@ -1591,6 +1597,12 @@ internal static class WhisperAudio
             // Un WAV non decodificato da ffmpeg può ancora essere letto dal parser nativo qui sotto.
             if (!IsRiffWave(sourcePath))
                 throw new IOException($"Decodifica audio FFmpeg fallita: {stderr.Trim()}");
+        }
+
+        if (OperatingSystem.IsMacOS() && !IsRiffWave(sourcePath))
+        {
+            await MacEngines.DecodeToWav16kMonoAsync(sourcePath, wavPath, cancellationToken).ConfigureAwait(false);
+            return;
         }
 
         await Task.Run(() =>
@@ -2193,6 +2205,10 @@ public static class WhisperLocator
         string? dir = Path.GetDirectoryName(path);
         if (string.IsNullOrEmpty(dir)) return 0;
 
+        // macOS e Linux: whisper-cli di Homebrew o compilato, senza DLL accanto.
+        if (!OperatingSystem.IsWindows() && name is "whisper-cli" or "whisper-cpp")
+            return dir.StartsWith(WhisperModuleInstaller.InstallDirectory, StringComparison.OrdinalIgnoreCase) ? 940 : 900;
+
         bool hasLocalDlls = File.Exists(Path.Combine(dir, "whisper.dll")) && File.Exists(Path.Combine(dir, "ggml.dll"));
         bool hasParentDlls = false;
         if (!hasLocalDlls)
@@ -2394,7 +2410,9 @@ public static class WhisperLocator
     {
         try
         {
-            string[] names = ["whisper-cli.exe", "faster-whisper-xxl.exe", "whisper-faster.exe", "faster-whisper.exe", "main.exe"];
+            string[] names = OperatingSystem.IsWindows()
+                ? ["whisper-cli.exe", "faster-whisper-xxl.exe", "whisper-faster.exe", "faster-whisper.exe", "main.exe"]
+                : ["whisper-cli", "whisper-cpp"];
             foreach (string exeName in names)
             {
                 string candidate = Path.Combine(directory, exeName);
@@ -2543,6 +2561,13 @@ public static class WhisperModuleInstaller
 
         string? existingExe = WhisperLocator.FindBestExecutable();
         bool hasNativeCppExe = existingExe != null && LocalAiEngine.IsWhisperCpp(existingExe) && File.Exists(existingExe);
+
+        // Su macOS il runtime arriva da Homebrew (whisper-cpp, con Metal); il modello si scarica come su Windows.
+        if (OperatingSystem.IsMacOS() && !hasNativeCppExe)
+        {
+            existingExe = await MacEngines.InstallViaHomebrewAsync("whisper", progress, cancellationToken, 0.02, 0.19).ConfigureAwait(false);
+            hasNativeCppExe = true;
+        }
 
         if (!File.Exists(ExecutablePath) && !hasNativeCppExe)
         {
@@ -2714,6 +2739,9 @@ public static class EngineInstaller
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(engineId);
         string id = engineId.Trim().ToLowerInvariant();
+
+        if (OperatingSystem.IsMacOS() && id != "whisper")
+            return await MacEngines.InstallViaHomebrewAsync(id, progress, cancellationToken).ConfigureAwait(false);
 
         return id switch
         {

@@ -1,0 +1,33 @@
+name: macOS build
+# Motore di conversione e riga di comando per macOS, con i test Mac.
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: '10.0.x'
+      - name: Optional engines
+        # FFmpeg e Pandoc attivano anche i test dei motori esterni; senza, quei test vengono saltati.
+        run: brew install ffmpeg pandoc
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+      - name: Locked restore
+        run: dotnet restore src/Flip.Core/Flip.Core.csproj --locked-mode -r osx-arm64
+      - name: Build command line
+        run: dotnet build src/Flip.Mac/Flip.Mac.csproj -c Release -warnaserror
+      - name: Mac tests
+        run: dotnet test src/Flip.Mac.Tests/Flip.Mac.Tests.csproj -c Release
+      - name: Command line smoke test
+        run: |
+          printf '{"ok":true}' > "$RUNNER_TEMP/prova.json"
+          src/Flip.Mac/bin/Release/net10.0/Flip.Mac --settings-dir "$RUNNER_TEMP/settings" convert yaml "$RUNNER_TEMP/prova.json"
+          test -s "$RUNNER_TEMP/prova.yaml"
