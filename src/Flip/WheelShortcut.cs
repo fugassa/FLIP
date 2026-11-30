@@ -33,7 +33,12 @@ internal readonly record struct WheelShortcut(string Name, ushort VirtualKey)
         >= 0x30 and <= 0x39 or >= 0x41 and <= 0x5A => ((char)key).ToString(),
         >= 0x70 and <= 0x7A => "F" + (key - 0x6F),
         0xE2 => "<>",
+#if WINDOWS
         >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF => ((System.Windows.Input.Key)System.Windows.Input.KeyInterop.KeyFromVirtualKey(key)).ToString(),
+#else
+        // Tasti di punteggiatura: il nome dipende dal layout, che fuori da Windows non si legge da qui.
+        >= 0xBA and <= 0xC0 or >= 0xDB and <= 0xDF => "VK " + key.ToString("X2"),
+#endif
         _ => throw new ArgumentException(Loc.T(
             "Questo tasto è riservato. Scegli una freccia, Spazio, una lettera o F1–F11, senza modificatori.",
             "This key is reserved. Choose an arrow key, Space, a letter, or F1–F11 without modifiers."))

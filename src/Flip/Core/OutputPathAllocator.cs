@@ -411,6 +411,19 @@ public static class OutputPathAllocator
 
     private static void Recycle(FileInfo[] sources, CancellationToken token, ConcurrentDictionary<string, string>? recycledPaths = null)
     {
+        if (OperatingSystem.IsMacOS())
+        {
+            RecycleOnMac(sources, token, recycledPaths);
+            return;
+        }
+        if (!OperatingSystem.IsWindows())
+            throw new IOException("Il Cestino non è disponibile su questo sistema.");
+        RecycleOnWindows(sources, token, recycledPaths);
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
+    private static void RecycleOnWindows(FileInfo[] sources, CancellationToken token, ConcurrentDictionary<string, string>? recycledPaths)
+    {
         if (!Environment.UserInteractive)
             throw new IOException("Il Cestino richiede una sessione Windows interattiva.");
 
@@ -426,6 +439,22 @@ public static class OutputPathAllocator
         if (failure != null) throw new IOException(failure.Message, failure);
     }
 
+    [System.Runtime.Versioning.SupportedOSPlatform("macos")]
+    private static void RecycleOnMac(FileInfo[] sources, CancellationToken token, ConcurrentDictionary<string, string>? recycledPaths)
+    {
+        foreach (FileInfo source in sources) VerifyOriginal(source);
+        foreach (FileInfo source in sources)
+        {
+            token.ThrowIfCancellationRequested();
+            VerifyOriginal(source);
+            string? recycled = MacTrash.MoveToTrash(source.FullName);
+            if (File.Exists(source.FullName))
+                throw new IOException($"macOS non ha confermato lo spostamento nel Cestino: {source.Name}");
+            if (recycledPaths != null && recycled != null) recycledPaths[source.FullName] = recycled;
+        }
+    }
+
+    [System.Runtime.Versioning.SupportedOSPlatform("windows")]
     private static void RecycleOnSta(FileInfo[] sources, CancellationToken token, ConcurrentDictionary<string, string>? recycledPaths)
     {
         Guid recycleFolderId = new("B7534046-3ECB-4C18-BE4E-64CD4CB7D6AC");

@@ -1,6 +1,4 @@
 using System.IO;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using SkiaSharp;
 using Flip.Core;
 using Flip.Routing;
@@ -23,15 +21,19 @@ public sealed class ImageEngine : IConversionEngine
         "png", "jpg", "jpeg", "webp", "bmp", "gif", "tiff", "tif", "ico", "wdp", "jxr"
     ];
 
+    // JPEG XR esiste solo nei codec di Windows.
+    private static IEnumerable<string> PlatformFormats =>
+        OperatingSystem.IsWindows() ? ImageFormats : ImageFormats.Where(f => f is not ("wdp" or "jxr"));
+
     private readonly List<ConversionEdge> _supportedEdges = [];
 
     public IReadOnlyList<ConversionEdge> SupportedEdges => _supportedEdges;
 
     public ImageEngine()
     {
-        foreach (var src in ImageFormats)
+        foreach (var src in PlatformFormats)
         {
-            foreach (var dst in ImageFormats)
+            foreach (var dst in PlatformFormats)
             {
                 if (!string.Equals(src, dst, StringComparison.OrdinalIgnoreCase))
                 {
@@ -39,7 +41,17 @@ public sealed class ImageEngine : IConversionEngine
                 }
             }
         }
+
+        // Le foto di iPhone (HEIC/HEIF) si leggono con ImageIO di macOS; restano solo formati di ingresso.
+        if (OperatingSystem.IsMacOS())
+        {
+            foreach (var src in MacOnlyInputs)
+                foreach (var dst in PlatformFormats)
+                    _supportedEdges.Add(new ConversionEdge(src, dst, Id, 10));
+        }
     }
+
+    private static readonly string[] MacOnlyInputs = ["heic", "heif"];
 
     public bool IsAvailable(FlipSettings settings) => true;
 
@@ -133,17 +145,8 @@ public sealed class ImageEngine : IConversionEngine
             return FixOrientation(decoded, codec.EncodedOrigin);
         }
 
-        // Fallback su WPF BitmapDecoder (supporta ICO, WDP, BMP, ecc.)
-        using var memory = new MemoryStream(bytes);
-        var decoder = BitmapDecoder.Create(memory, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
-        var frame = decoder.Frames[0];
-
-        if ((long)frame.PixelWidth * frame.PixelHeight > 60_000_000)
-        {
-            throw new IOException("Immagine oltre il limite di sicurezza di 60 megapixel.");
-        }
-
-        return ImagePixels.FromWpf(frame);
+        // Fallback sui codec di sistema (WPF su Windows, ImageIO su macOS): TIFF, ICO, WDP, HEIC, ecc.
+        return PlatformImageCodec.DecodeFallback(bytes, 60_000_000, "Immagine oltre il limite di sicurezza di 60 megapixel.");
     }
 
     private static SKBitmap FixOrientation(SKBitmap source, SKEncodedOrigin origin)
@@ -267,19 +270,19 @@ public sealed class ImageEngine : IConversionEngine
                 break;
 
             case "bmp":
-                SaveWpfImage(bitmap, outputPath, new BmpBitmapEncoder());
+                SavePlatformImage(bitmap, outputPath, "BMP");
                 break;
 
             case "gif":
-                SaveWpfImage(bitmap, outputPath, new GifBitmapEncoder());
+                SavePlatformImage(bitmap, outputPath, "GIF");
                 break;
 
             case "tiff" or "tif":
-                SaveWpfImage(bitmap, outputPath, new TiffBitmapEncoder());
+                SavePlatformImage(bitmap, outputPath, "TIFF");
                 break;
 
             case "wdp" or "jxr":
-                SaveWpfImage(bitmap, outputPath, new WmpBitmapEncoder());
+                SavePlatformImage(bitmap, outputPath, "WDP");
                 break;
 
             default:
@@ -297,8 +300,8 @@ public sealed class ImageEngine : IConversionEngine
         stream.Flush(true);
     }
 
-    private static void SaveWpfImage(SKBitmap bitmap, string path, BitmapEncoder encoder) =>
-        ImagePixels.SaveWithWpf(bitmap, path, encoder, FileMode.Create);
+    private static void SavePlatformImage(SKBitmap bitmap, string path, string format) =>
+        PlatformImageCodec.Encode(bitmap, path, format, FileMode.Create);
 
     // ── Generatore Binario Nativo ICO Multi-Size ──────────────────────────────
 

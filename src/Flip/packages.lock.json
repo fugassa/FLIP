@@ -86,6 +86,17 @@
         "type": "Transitive",
         "resolved": "9.0.0",
         "contentHash": "hyJB4UlpAi19Xr9AXzu2NuagKC4lPfHObNMEAA0HmqFz2rX7wKgzeYzO/jM/eBHDhnUGFFEjk5cOoJaxqg5J4A=="
+      },
+      "flip.core": {
+        "type": "Project",
+        "dependencies": {
+          "Microsoft.ML.OnnxRuntime": "[1.32.0, )",
+          "PDFtoImage": "[5.4.0, )",
+          "PdfPig": "[0.1.16, )",
+          "SkiaSharp": "[4.157.0, )",
+          "SkiaSharp.NativeAssets.Win32": "[4.157.0, )",
+          "bblanchon.PDFium.Win32": "[160.0.8165, )"
+        }
       }
     },
     "net10.0-windows7.0/win-x64": {

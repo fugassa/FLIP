@@ -8,8 +8,10 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+#if WINDOWS
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+#endif
 using SkiaSharp;
 using Flip.Core;
 using Flip.Routing;
@@ -173,14 +175,32 @@ public static class BuiltInQuickTools
         }
     }
 
+#if WINDOWS
+    /// <summary>
+    /// Come <see cref="CropImage"/>, e restituisce un <see cref="BitmapSource"/> congelato
+    /// (<see cref="System.Windows.Freezable.Freeze"/>) thread-safe per l'anteprima WPF.
+    /// </summary>
+    public static BitmapSource CropImageToFileOrBitmap(
+        string sourcePath,
+        double normX,
+        double normY,
+        double normW,
+        double normH,
+        IReadOnlyList<(double X, double Y, double W, double H)>? blurRegions,
+        string? outputPath)
+    {
+        using SKBitmap result = CropImage(sourcePath, normX, normY, normW, normH, blurRegions, outputPath);
+        return ToFrozenBitmapSource(result);
+    }
+#endif
+
     /// <summary>
     /// Carica l'immagine rispettando l'orientamento EXIF, applica eventuali regioni normalizzate di sfocatura/pixelate
     /// privacy (<paramref name="blurRegions"/>) e il ritaglio normalizzato (<paramref name="normX"/>, <paramref name="normY"/>,
     /// <paramref name="normW"/>, <paramref name="normH"/>) con clamping rigoroso e dimensione minima di 1 px.
-    /// Se <paramref name="outputPath"/> è specificato salva il risultato su disco, e restituisce sempre un
-    /// <see cref="BitmapSource"/> congelato (<see cref="System.Windows.Freezable.Freeze"/>) thread-safe.
+    /// Se <paramref name="outputPath"/> è specificato salva il risultato su disco. La bitmap restituita è del chiamante.
     /// </summary>
-    public static BitmapSource CropImageToFileOrBitmap(
+    public static SKBitmap CropImage(
         string sourcePath,
         double normX,
         double normY,
@@ -193,17 +213,18 @@ public static class BuiltInQuickTools
         if (!File.Exists(sourcePath))
             throw new FileNotFoundException(Loc.T("Immagine sorgente non trovata.", "Source image not found."), sourcePath);
 
-        using SKBitmap oriented = LoadOrientedBitmap(sourcePath);
-        if (blurRegions is { Count: > 0 })
-            ApplyBlurRegions(oriented, blurRegions);
-
-        SKRectI cropRect = ComputeNormalizedCropRect(oriented.Width, oriented.Height, normX, normY, normW, normH);
-        bool fullImage = cropRect.Left == 0 && cropRect.Top == 0 &&
-                         cropRect.Width == oriented.Width && cropRect.Height == oriented.Height;
-
-        SKBitmap? cropped = fullImage ? null : CropBitmap(oriented, cropRect);
+        SKBitmap oriented = LoadOrientedBitmap(sourcePath);
+        SKBitmap? cropped = null;
         try
         {
+            if (blurRegions is { Count: > 0 })
+                ApplyBlurRegions(oriented, blurRegions);
+
+            SKRectI cropRect = ComputeNormalizedCropRect(oriented.Width, oriented.Height, normX, normY, normW, normH);
+            bool fullImage = cropRect.Left == 0 && cropRect.Top == 0 &&
+                             cropRect.Width == oriented.Width && cropRect.Height == oriented.Height;
+
+            cropped = fullImage ? null : CropBitmap(oriented, cropRect);
             SKBitmap result = cropped ?? oriented;
             if (!string.IsNullOrWhiteSpace(outputPath))
             {
@@ -211,11 +232,14 @@ public static class BuiltInQuickTools
                 SaveBitmapAtomic(result, outputPath, ext);
             }
 
-            return ToFrozenBitmapSource(result);
+            if (cropped != null) oriented.Dispose();
+            return result;
         }
-        finally
+        catch
         {
             cropped?.Dispose();
+            oriented.Dispose();
+            throw;
         }
     }
 
@@ -506,6 +530,7 @@ public static class BuiltInQuickTools
         }
     }
 
+#if WINDOWS
     internal static BitmapSource ToFrozenBitmapSource(SKBitmap bitmap)
     {
         ArgumentNullException.ThrowIfNull(bitmap);
@@ -543,6 +568,7 @@ public static class BuiltInQuickTools
             if (ownsBgra) bgra.Dispose();
         }
     }
+#endif
 
     internal static void SaveBitmapAtomic(SKBitmap bitmap, string outputPath, string ext)
     {

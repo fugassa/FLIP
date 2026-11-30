@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
 using System.Text;
 using System.Text.Json.Nodes;
 using Flip.Core;
@@ -89,12 +90,14 @@ internal static class StoreEdition
     internal static void OpenStoreUpdates() =>
         Process.Start(new ProcessStartInfo("ms-windows-store://downloadsandupdates") { UseShellExecute = true })?.Dispose();
 
+    [SupportedOSPlatform("windows")]
     internal static bool StartupEnabled => Startup(task =>
     {
         Marshal.ThrowExceptionForHR(task.GetState(out int state));
         return state is 2 or 4;
     });
 
+    [SupportedOSPlatform("windows")]
     internal static void SetStartup(bool enabled) => Startup(task =>
     {
         if (!enabled)
@@ -114,6 +117,8 @@ internal static class StoreEdition
 
     private static string? ReadPackageFamily()
     {
+        // I pacchetti MSIX esistono solo su Windows: altrove la chiamata a kernel32 non si potrebbe nemmeno caricare.
+        if (!OperatingSystem.IsWindows()) return null;
         try
         {
             uint length = 0;
@@ -125,6 +130,7 @@ internal static class StoreEdition
     }
 
     // Chiamate dirette all'API StartupTask di Windows: le proiezioni WinRT aggiungerebbero 25 MB anche alla versione GitHub.
+    [SupportedOSPlatform("windows")]
     private static T Startup<T>(Func<IStartupTask, T> use)
     {
         // Le API asincrone di WinRT non si completano mentre il thread dell'interfaccia le attende.
@@ -160,6 +166,7 @@ internal static class StoreEdition
 
     private delegate int ReadResult<TOperation, TValue>(TOperation operation, out TValue value);
 
+    [SupportedOSPlatform("windows")]
     private static TValue WaitResult<TOperation, TValue>(nint operation, ReadResult<TOperation, TValue> read) where TOperation : class
     {
         try

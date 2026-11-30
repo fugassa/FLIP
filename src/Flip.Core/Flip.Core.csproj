@@ -1,0 +1,59 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Motore di conversione condiviso da FLIP per Windows e per macOS.
+    I sorgenti restano in src/Flip, dove li modifica il progetto originale: qui sono solo collegati,
+    così le modifiche a monte arrivano senza spostare file. Il codice per WPF è dentro #if WINDOWS.
+  -->
+  <PropertyGroup>
+    <TargetFrameworks>net10.0;net10.0-windows</TargetFrameworks>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>Flip</RootNamespace>
+    <AssemblyName>Flip.Core</AssemblyName>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <RestorePackagesPath>../../packages</RestorePackagesPath>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <!-- Un lock per piattaforma: il CI Windows ripristina con -r win-x64 in modalità bloccata, macOS con -r osx-arm64. -->
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifiers)' != '' and !$(RuntimeIdentifiers.Contains(';'))">packages.$(RuntimeIdentifiers).lock.json</NuGetLockFilePath>
+    <Version>1.0.2</Version>
+    <Product>FLIP</Product>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <Copyright>Copyright (C) 2026 The Tiny Foundry / Raffaele Acanfora</Copyright>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)/../Flip=/_/src/Flip</PathMap>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <UseWPF>true</UseWPF>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../Flip/Core/**/*.cs" Link="Core/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Flip/Routing/**/*.cs" Link="Routing/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Flip/Engines/**/*.cs" Link="Engines/%(RecursiveDir)%(Filename)%(Extension)" />
+    <Compile Include="../Flip/GlobalUsings.cs;../Flip/ConversionEngine.cs;../Flip/DocumentTools.cs;../Flip/MediaTools.cs;../Flip/Policy.cs;../Flip/AppPreferences.cs;../Flip/UiText.cs;../Flip/StoreEdition.cs;../Flip/WheelShortcut.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+  <!-- La build generica gira su Windows e su macOS: l'analizzatore segnala le chiamate solo-Windows non protette. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute"><_Parameter1>windows</_Parameter1></AssemblyAttribute>
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute"><_Parameter1>macos</_Parameter1></AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="Flip" />
+    <InternalsVisibleTo Include="Flip.Mac" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.32.0" />
+    <PackageReference Include="PDFtoImage" Version="5.4.0" />
+    <PackageReference Include="PdfPig" Version="0.1.16" />
+    <PackageReference Include="SkiaSharp" Version="4.157.0" />
+  </ItemGroup>
+  <!-- Versioni native piu recenti di quelle richieste da PDFtoImage: leggono file non fidati. -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0-windows'">
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8165" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.157.0" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="160.0.8165" />
+    <PackageReference Include="SkiaSharp.NativeAssets.macOS" Version="4.157.0" />
+  </ItemGroup>
+</Project>

@@ -2,7 +2,9 @@ using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
+#if WINDOWS
 using System.Windows;
+#endif
 using Flip.Core;
 namespace Flip;
 
@@ -136,11 +138,13 @@ internal static class Policy
                     : "") +
             "\n" + Loc.T("Nessun formato comune", "No common format");
     }
+#if WINDOWS
     internal static string[] ReadFiles(IDataObject data)
         => ValidateFilePaths(RawFilePaths(data));
 
     internal static string[] RawFilePaths(IDataObject data) =>
         data.GetDataPresent(DataFormats.FileDrop, false) && data.GetData(DataFormats.FileDrop, false) is string[] { Length: > 0 and <= 128 } paths ? paths : [];
+#endif
 
     /// <summary>Percorso di rete, riconosciuto dal solo testo: basta chiedere a Windows se esiste per farlo collegare al server.</summary>
     internal static bool IsNetworkPath(string? path)
@@ -218,5 +222,7 @@ internal static class Policy
         return hasFolder ? ValidateSelection(paths) : ValidateFilePaths(paths);
     }
 
+#if WINDOWS
     internal static DragDropEffects Effect(DragDropEffects allowed, bool valid) => valid && (allowed & DragDropEffects.Copy) != 0 ? DragDropEffects.Copy : DragDropEffects.None;
+#endif
 }

@@ -8,8 +8,9 @@ namespace Flip.Core;
 /// <summary>Gestisce le impostazioni di FLIP e le salva atomicamente in %AppData%\FLIP\settings.json.</summary>
 public sealed class SettingsStore
 {
-    private static readonly string GitHubDataDirectory =
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "FLIP");
+    // Su macOS LocalApplicationData è ~/Library/Application Support, la cartella prevista da Apple.
+    private static readonly string GitHubDataDirectory = Path.Combine(Environment.GetFolderPath(OperatingSystem.IsMacOS()
+        ? Environment.SpecialFolder.LocalApplicationData : Environment.SpecialFolder.ApplicationData), "FLIP");
 
     public static string DataDirectory { get; } = StoreEdition.LocalState ?? GitHubDataDirectory;
 

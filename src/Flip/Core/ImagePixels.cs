@@ -1,6 +1,8 @@
 using System.IO;
+#if WINDOWS
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
+#endif
 using SkiaSharp;
 
 namespace Flip.Core;
@@ -23,6 +25,7 @@ internal static class ImagePixels
         return result;
     }
 
+#if WINDOWS
     /// <summary>Copia un fotogramma WPF in una bitmap Skia con alfa premoltiplicato.</summary>
     internal static SKBitmap FromWpf(BitmapSource frame)
     {
@@ -32,6 +35,7 @@ internal static class ImagePixels
             bitmap.GetPixels(), bitmap.ByteCount, bitmap.RowBytes);
         return bitmap;
     }
+#endif
 
     internal static SKBitmap FlattenOnWhite(SKBitmap bitmap)
     {
@@ -42,6 +46,7 @@ internal static class ImagePixels
         return flattened;
     }
 
+#if WINDOWS
     internal static void SaveWithWpf(SKBitmap bitmap, string path, BitmapEncoder encoder, FileMode mode)
     {
         // I visualizzatori ignorano l'alfa dei BMP: senza sfondo le parti trasparenti diventano nere.
@@ -65,4 +70,5 @@ internal static class ImagePixels
         encoder.Save(file);
         file.Flush(true);
     }
+#endif
 }

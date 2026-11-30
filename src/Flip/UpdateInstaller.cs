@@ -97,16 +97,7 @@ internal static class UpdateInstaller
     }
 
     /// <summary>Reads the hash for <paramref name="fileName"/> from a "&lt;sha256&gt;  &lt;file&gt;" checksum file.</summary>
-    internal static string? ParseChecksumFile(string text, string fileName)
-    {
-        foreach (string line in text.Split('\n'))
-        {
-            var match = Regex.Match(line.Trim(), @"^([0-9a-fA-F]{64})\s+\*?(.+)$", RegexOptions.CultureInvariant);
-            if (match.Success && string.Equals(match.Groups[2].Value.Trim(), fileName, StringComparison.OrdinalIgnoreCase))
-                return match.Groups[1].Value.ToLowerInvariant();
-        }
-        return null;
-    }
+    internal static string? ParseChecksumFile(string text, string fileName) => ChecksumFile.Parse(text, fileName);
 
     /// <summary>Returns the latest stable release when it is newer than the running version, otherwise null.</summary>
     internal static async Task<UpdatePackage?> FindNewerAsync(CancellationToken token)

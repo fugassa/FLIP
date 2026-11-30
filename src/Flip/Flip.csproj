@@ -32,4 +32,9 @@
   <ItemGroup>
     <Content Include="Flip.ico" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <!-- Il motore di conversione si compila in Flip.Core, condiviso con la versione macOS. -->
+  <ItemGroup>
+    <Compile Remove="Core/**;Routing/**;Engines/**;ConversionEngine.cs;DocumentTools.cs;MediaTools.cs;Policy.cs;AppPreferences.cs;UiText.cs;StoreEdition.cs;WheelShortcut.cs" />
+    <ProjectReference Include="../Flip.Core/Flip.Core.csproj" />
+  </ItemGroup>
 </Project>

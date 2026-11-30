@@ -2913,7 +2913,7 @@ public static class EngineInstaller
     {
         string single = text.Trim();
         if (Regex.IsMatch(single, @"\A[0-9a-fA-F]{64}\z")) return single;
-        return UpdateInstaller.ParseChecksumFile(text, fileName);
+        return ChecksumFile.Parse(text, fileName);
     }
 
     private static async Task<string> InstallViaWinGetAsync(

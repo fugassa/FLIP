@@ -1,7 +1,5 @@
 using System.IO;
 using System.Text;
-using System.Windows.Media;
-using System.Windows.Media.Imaging;
 using Flip.Core;
 using SkiaSharp;
 namespace Flip;
@@ -36,7 +34,7 @@ internal static class ConversionEngine
                         long maxBytes = isMedia ? 2048L * 1024 * 1024 : 100L * 1024 * 1024;
                         if (!File.Exists(source) || new FileInfo(source).Length > maxBytes)
                             throw new IOException(isMedia ? "File assente o oltre il limite di 2 GiB." : "File assente o oltre il limite di 100 MiB.");
-                        if (Policy.ReadFiles(new System.Windows.DataObject(System.Windows.DataFormats.FileDrop, new[] { source })).Length == 0)
+                        if (Policy.ValidateFilePaths([source]).Length == 0)
                             throw new IOException("Sorgente non locale, non disponibile o non sicura.");
                         ValidateContainer(source);
                         string parent = Path.GetDirectoryName(Path.GetFullPath(source))!, job = Path.Combine(parent, ".flip-job-" + Guid.NewGuid().ToString("N"));
@@ -194,10 +192,7 @@ internal static class ConversionEngine
             if (result != SKCodecResult.Success) throw new IOException("Immagine corrotta o incompleta: " + result);
             return Orient(decoded, codec.EncodedOrigin);
         }
-        using var memory = new MemoryStream(bytes);
-        var decoder = BitmapDecoder.Create(memory, BitmapCreateOptions.PreservePixelFormat, BitmapCacheOption.OnDemand);
-        var frame = decoder.Frames[0]; if ((long)frame.PixelWidth * frame.PixelHeight > 40_000_000) throw new IOException("Immagine oltre il limite di 40 megapixel.");
-        return ImagePixels.FromWpf(frame);
+        return PlatformImageCodec.DecodeFallback(bytes, 40_000_000, "Immagine oltre il limite di 40 megapixel.");
     }
     static SKBitmap Orient(SKBitmap source, SKEncodedOrigin origin)
     {
@@ -228,8 +223,8 @@ internal static class ConversionEngine
             using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None); encoded.SaveTo(stream); stream.Flush(true);
             return;
         }
-        BitmapEncoder encoder = format switch { "BMP" => new BmpBitmapEncoder(), "TIFF" => new TiffBitmapEncoder(), "GIF" => new GifBitmapEncoder(), _ => throw new IOException("Encoder non supportato: " + format) };
-        ImagePixels.SaveWithWpf(bitmap, path, encoder, FileMode.CreateNew);
+        if (format is not ("BMP" or "TIFF" or "GIF")) throw new IOException("Encoder non supportato: " + format);
+        PlatformImageCodec.Encode(bitmap, path, format, FileMode.CreateNew);
     }
     internal static void ImagePdf(SKBitmap bitmap, string path, bool stripMetadata = false)
     {
