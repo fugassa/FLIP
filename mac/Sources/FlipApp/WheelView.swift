@@ -160,13 +160,16 @@ final class WheelView: NSView {
     private func tick() {
         let time = CACurrentMediaTime()
         if case .converting = model.phase {
-            // Stesso avanzamento di Windows: ogni 50 ms recupera il valore vero, poi rallenta verso il 96%.
+            // Come su Windows ogni 50 ms recupera il valore vero e, tra un aggiornamento e l'altro, avanza piano da
+            // solo; ma solo poco oltre il valore vero (un terzo di quel che manca), non fino al 96%: con un PDF
+            // lungo la ruota resterebbe ferma lì per minuti mentre il lavoro va avanti.
+            let ceiling = min(96, targetPercent + max(8, (100 - targetPercent) * 0.3))
             while time - lastProgressStep >= 0.05 {
                 lastProgressStep += 0.05
                 if displayedPercent < targetPercent {
                     displayedPercent = min(targetPercent, displayedPercent + max(0.8, (targetPercent - displayedPercent) * 0.28))
-                } else if displayedPercent < 96 {
-                    displayedPercent += (96 - displayedPercent) * 0.022
+                } else if displayedPercent < ceiling {
+                    displayedPercent += (ceiling - displayedPercent) * 0.022
                 }
             }
         } else {
