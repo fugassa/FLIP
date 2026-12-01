@@ -40,6 +40,9 @@ public static class EngineBootstrap
             RoutePlanner.RegisterEngine(new FfmpegEngine());
             RoutePlanner.RegisterEngine(new PandocEngine());
             RoutePlanner.RegisterEngine(new LibreOfficeEngine());
+            // Solo su macOS con Office installato: PDF identici con Word, Excel e PowerPoint.
+            RoutePlanner.RegisterEngine(new MacOfficeEngine());
+            RoutePlanner.RegisterEngine(new MacPdfReaderEngine());
             RoutePlanner.RegisterEngine(new CalibreEngine());
             RoutePlanner.RegisterEngine(new LocalAiEngine());
 

@@ -25,6 +25,11 @@ DOTNET_CLI_TELEMETRY_OPTOUT=1 "$DOTNET" publish "$ROOT/src/Flip.Mac/Flip.Mac.csp
 echo "==> Interfaccia"
 swiftc -O -target "$ARCH-apple-macos13.0" -sdk "$(xcrun --show-sdk-path)" \
     -o "$APP/Contents/MacOS/FLIP" "$MAC"/Sources/FlipApp/*.swift
+# Lettore PDF (riconoscimento documenti): richiede l'SDK di macOS 26 o successivo, sennò si salta.
+if [ "$(xcrun --show-sdk-version | cut -d. -f1)" -ge 26 ]; then
+  swiftc -O -swift-version 5 -target "$ARCH-apple-macos26.0" -sdk "$(xcrun --show-sdk-path)" \
+    -o "$APP/Contents/MacOS/flip-pdf" mac/Sources/FlipPDF/main.swift
+fi
 
 echo "==> Info.plist e icona"
 sed "s/__VERSION__/$VERSION/g" "$MAC/Resources/Info.plist" > "$APP/Contents/Info.plist"

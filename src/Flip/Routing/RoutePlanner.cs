@@ -560,7 +560,7 @@ public static class RoutePlanner
         if (CanonicalExtension(sourceExtension) == CanonicalExtension(targetExtension)) return false;
 
         if (IsDocxToPdf(sourceExtension, targetExtension))
-            return hops.Count == 1 && hops[0].Engine.Id is "libreoffice" or "pdf_builtin";
+            return hops.Count == 1 && hops[0].Engine.Id is "libreoffice" or "pdf_builtin" or "msoffice_mac";
 
         // This Word export reconstructs editable text from the PDF, then saves a real Word 97–2003 file.
         if (targetExtension == "doc")
@@ -861,7 +861,7 @@ public static class RoutePlanner
     {
         // The built-in exporter strips metadata itself; LibreOffice cannot.
         if (IsDocxToPdf(route.SourceExtension, route.TargetExtension) &&
-            route.Hops[0].Engine.Id == "libreoffice" && RequestsMetadataRemoval(parameters))
+            route.Hops[0].Engine.Id is "libreoffice" or "msoffice_mac" && RequestsMetadataRemoval(parameters))
             throw new IOException(Loc.T(
                 "La conversione DOCX → PDF con impaginazione non supporta la rimozione dei metadati. Disattiva la rimozione nel preset PDF per continuare.",
                 "Layout-preserving DOCX to PDF conversion does not support metadata removal. Turn off metadata removal in the PDF preset to continue."));
