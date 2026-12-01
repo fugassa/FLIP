@@ -793,12 +793,15 @@ func dropRunningLines(_ pages: [[Placed]]) -> [[Placed]] {
         for key in seen { counts[key, default: 0] += 1 }
     }
     let repeats = max(3, pages.count / 5)
+    let running = counts.filter { $0.value >= repeats }.map(\.key)
     return pages.map { page in
         page.filter { placed in
             guard case .paragraph(let paragraph) = placed.block, margin(paragraph), paragraph.lineCount <= 2 else { return true }
             let text = paragraph.text
             if pageNumber.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil { return false }
-            return (counts[key(text)] ?? 0) < repeats
+            let own = key(text)
+            // Anche quando un'immagine ne copre un pezzo: "Operations Management 2021-2022 by A".
+            return !running.contains { $0 == own || (own.count >= 12 && ($0.hasPrefix(own) || similarity($0, own) >= 0.85)) }
         }
     }
 }
