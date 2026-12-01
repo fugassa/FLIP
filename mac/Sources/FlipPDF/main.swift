@@ -140,11 +140,15 @@ func joinLines(_ lines: [String]) -> String {
     return result
 }
 
-/// Somiglianza 0…1 tra due testi, ignorando le maiuscole.
+/// Somiglianza 0…1 tra due testi (già puliti), ignorando le maiuscole e il tipo di trattino.
 func similarity(_ a: String, _ b: String) -> Double {
-    let x = Array(dashless(a.cleaned))
-    let y = Array(dashless(b.cleaned))
-    if x.isEmpty || y.isEmpty { return x.isEmpty && y.isEmpty ? 1 : 0 }
+    similarity(Array(dashless(a)), Array(dashless(b)))
+}
+
+/// Distanza di modifica su testi già confrontabili (dashless): si usa nei cicli, senza rifare la conversione.
+func similarity(_ x: [Character], _ y: [Character]) -> Double {
+    if x == y { return 1 }
+    if x.isEmpty || y.isEmpty { return 0 }
     var previous = Array(0...y.count)
     var current = [Int](repeating: 0, count: y.count + 1)
     for i in 1...x.count {
@@ -365,16 +369,25 @@ struct TextLayer {
     private func trimmed(_ selected: String, toMatch recognized: String) -> String {
         let words = selected.split(separator: " ").map(String.init)
         guard words.count > 1 else { return selected }
-        var best = selected, bestScore = similarity(selected, recognized)
+        let target = Array(dashless(recognized))
+        let comparable = words.map { Array(dashless($0)) }
+        func joined(_ range: Range<Int>) -> [Character] {
+            Array(comparable[range].joined(separator: [" "]))
+        }
+        var best = 0..<words.count, bestScore = similarity(joined(best), target)
+        guard bestScore < 1 else { return selected }
         let limit = min(6, words.count - 1)
         for front in 0...limit {
             for back in 0...(limit - front) where front + back > 0 && front + back < words.count {
-                let candidate = words[front..<(words.count - back)].joined(separator: " ")
-                let score = similarity(candidate, recognized)
-                if score > bestScore + 0.001 { best = candidate; bestScore = score }
+                let range = front..<(words.count - back)
+                // Troppo più corto o più lungo della riga letta: non può combaciare meglio.
+                let length = comparable[range].reduce(range.count - 1) { $0 + $1.count }
+                guard abs(length - target.count) < max(target.count, length) / 2 + 2 else { continue }
+                let score = similarity(joined(range), target)
+                if score > bestScore + 0.001 { best = range; bestScore = score }
             }
         }
-        return best
+        return words[best].joined(separator: " ")
     }
 
     func text(of container: DocumentObservation.Container.Text) -> String {
@@ -432,10 +445,11 @@ func readPage(_ page: PDFPage) async throws -> [Placed] {
 
         for table in document.tables {
             let box = Box(table.boundingRegion.boundingBox)
-            claimed.append(box)
-            // Una tabella che non sta nel testo vero è uno schema disegnato: si salta tutta.
+            // Una tabella che non sta nel testo vero è uno schema disegnato: si salta tutta. Non copre i paragrafi
+            // sotto: a volte il riconoscimento la allarga su testo vero, che così resta.
             let tableLines = table.rows.flatMap { $0 }.flatMap { $0.content.text.lines }.map(layer.read)
             if !tableLines.isEmpty, tableLines.filter(\.inText).count * 2 < tableLines.count { continue }
+            claimed.append(box)
             var cells: [(row: Int, column: Int, text: String, box: Box?, lines: [String])] = []
             for row in table.rows {
                 let lines = row.map { cell in cell.content.text.lines.map { layer.text(of: $0) } }
@@ -488,7 +502,6 @@ func readPage(_ page: PDFPage) async throws -> [Placed] {
 
         for list in document.lists {
             let box = Box(list.boundingRegion.boundingBox)
-            claimed.append(box)
             let ordered = list.items.contains { item in
                 switch item.markerType {
                 case .decimal, .decorativeDecimal, .compositeDecimal, .lowercaseLatin, .uppercaseLatin: return true
@@ -503,6 +516,7 @@ func readPage(_ page: PDFPage) async throws -> [Placed] {
                 return stripBullet(text)
             }.filter { !$0.isEmpty }
             guard !items.isEmpty else { continue }
+            claimed.append(box)
             placed.append(Placed(top: box.top, block: .list(items, ordered: ordered)))
         }
 
@@ -527,9 +541,9 @@ func readPage(_ page: PDFPage) async throws -> [Placed] {
     return placed.sorted { $0.top < $1.top }
 }
 
-/// Per confrontare: tutti i trattini uguali.
+/// Per confrontare: tutti i trattini uguali, minuscole.
 func dashless(_ text: String) -> String {
-    text.replacingOccurrences(of: "[–—−‐-]", with: "-", options: .regularExpression).lowercased()
+    String(text.lowercased().map { "–—−‐".contains($0) ? "-" : $0 })
 }
 
 /// Quanti caratteri occupa il pallino in testa alla riga, se c'è. Oltre ai pallini veri, quelli che Word esporta
@@ -1089,9 +1103,11 @@ guard pdf.pageCount > 0 else { fail("PDF senza pagine.") }
 
 let finished = DispatchSemaphore(value: 0)
 var status: Int32 = 0
-Task.detached {
+// Priorità "utility": macOS dà la precedenza alle altre app e preferisce i core a basso consumo.
+Task.detached(priority: .utility) {
     do {
-        // Tre pagine alla volta: il riconoscimento lascia libero il processore mentre aspetta il Neural Engine.
+        // Due pagine alla volta: circa il doppio della velocità con meno di due core occupati (227 pagine in ~50 s
+        // invece di ~95 s; con tre si arriva a ~35 s ma a più di due core e mezzo). FLIP_PDF_PARALLEL lo cambia.
         let count = pdf.pageCount
         var read = [[Placed]?](repeating: nil, count: count)
         try await withThrowingTaskGroup(of: (Int, [Placed]).self) { group in
@@ -1101,12 +1117,13 @@ Task.detached {
                     let index = next
                     next += 1
                     if let page = withPDFKit({ pdf.page(at: index) }) {
-                        group.addTask { (index, try await readPage(page)) }
+                        group.addTask(priority: .utility) { (index, try await readPage(page)) }
                         return
                     }
                 }
             }
-            for _ in 0..<min(3, count) { start() }
+            let parallel = Int(ProcessInfo.processInfo.environment["FLIP_PDF_PARALLEL"] ?? "") ?? 2
+            for _ in 0..<min(max(1, parallel), count) { start() }
             while let (index, placed) = try await group.next() {
                 read[index] = placed
                 done += 1
